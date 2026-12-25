@@ -32,12 +32,15 @@ small.h{display:block;color:var(--mut);font-size:13px;margin-top:3px}.hide{displ
 <div class="f"><label for="dept">Khoa phòng đăng ký</label><select id="dept" required></select></div>
 <div class="f"><label for="pid">PID người bệnh</label><input id="pid" maxlength="40" autocomplete="off" required><small class="h">Chỉ nhập PID, không ghi họ tên người bệnh.</small></div>
 <div class="two f"><div><label for="yob">Năm sinh</label><input id="yob" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="VD: 1980"></div><div><label for="sex">Giới tính</label><select id="sex"><option value="">Chọn</option><option>Nam</option><option>Nữ</option></select></div></div>
+<div class="f x411 hide"><label for="ptel">Điện thoại người bệnh (nếu có)</label><input id="ptel" type="tel" maxlength="20" autocomplete="off"></div>
+<div class="f x411 hide"><label for="dx">Chẩn đoán</label><input id="dx" maxlength="300" autocomplete="off"></div>
 <div class="f"><label for="spec">Chuyên khoa</label><select id="spec" required></select></div>
 <div class="f"><label for="proc">Tên phương pháp phẫu thuật</label><input id="proc" maxlength="200" autocomplete="off" required></div>
 <div class="f"><label for="surgeon">Bác sĩ phẫu thuật</label><input id="surgeon" list="sl" maxlength="80" autocomplete="off" required><datalist id="sl"></datalist></div>
+<div class="f x411 hide"><label for="est">Thời gian mổ dự kiến (nếu biết)</label><select id="est"></select></div>
 <div class="f"><label for="anes">Phương pháp vô cảm dự kiến (nếu biết)</label><select id="anes"></select></div>
 <div class="two f"><div><label for="by">Người báo</label><input id="by" maxlength="80" autocomplete="name" required></div><div><label for="tel">Số liên hệ</label><input id="tel" type="tel" maxlength="30" autocomplete="tel"></div></div>
-<div class="f"><label for="note">Yêu cầu chuẩn bị (nếu có)</label><textarea id="note" rows="2" maxlength="400" placeholder="VD: cần C-arm, dự trù máu, dụng cụ riêng"></textarea></div>
+<div class="f"><label for="note">Yêu cầu đặc biệt (nếu có)</label><textarea id="note" rows="2" maxlength="400" placeholder="VD: cần C-arm, dự trù máu, dụng cụ riêng"></textarea></div>
 <div id="msg" class="m err" role="alert"></div>
 <button class="p" id="go">Gửi báo mổ</button><small class="h" style="margin-top:10px">Thông tin chỉ dùng để xếp lịch và chuẩn bị ca mổ, chỉ phòng mổ xem được. Không chụp màn hình phiếu có PID để gửi vào nhóm chat.</small></form></section>
 <section id="mine" class="hide"><h2>Ca đã báo từ máy này</h2><div id="list"></div></section>
@@ -50,13 +53,15 @@ const DEPTS=["Lầu 4","Lầu 5","Lầu 7","Cấp cứu","Phòng khám"];   // k
 const SPECS=["Ngoại tổng quát","Chấn thương chỉnh hình","Sản phụ khoa","Tai mũi họng","Tiết niệu","Mắt","Răng hàm mặt","Tim mạch – Lồng ngực","Thần kinh","Tạo hình thẩm mỹ","Khác"];
 const ANES=["Mê toàn thân NKQ","Mê mask thanh quản","Tê tủy sống","Tê ngoài màng cứng","Tê vùng","Tê tại chỗ","Tiền mê + Tê tại chỗ","An thần"];
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let off=0,rid='';const now=()=>Date.now()+off,vn=ms=>new Date(ms+7*36e5).toISOString(),fmtD=d=>d?d.split('-').reverse().join('/'):'';
+const EST=[30,45,60,90,120,150,180,240,300,360],estT=m=>m<60?m+' phút':(m/60|0)+' giờ'+(m%60?' '+m%60:'');   // thời gian mổ dự kiến (phút)
+let off=0,rid='',v411=false;   // v411: máy chủ đã nhận được Chẩn đoán, Điện thoại, Thời gian dự kiến (Code.gs 4.11)
+const now=()=>Date.now()+off,vn=ms=>new Date(ms+7*36e5).toISOString(),fmtD=d=>d?d.split('-').reverse().join('/'):'';
 const newId=()=>'bk_'+[...crypto.getRandomValues(new Uint8Array(20))].map(b=>(b%36).toString(36)).join('');
 // Máy của khoa chỉ nhớ 3 số cuối PID, không nhớ tên phẫu thuật; tự xóa sau ngày mổ 7 ngày
 const load=()=>{try{const lim=vn(now()-7*864e5).slice(0,10);return JSON.parse(localStorage.getItem('bm_list')||'[]').filter(x=>(x.newDate||x.date)>=lim)}catch(e){return []}},store=a=>{try{localStorage.setItem('bm_list',JSON.stringify(a.slice(0,30)))}catch(e){}};
 const kind=()=>$('[name=kind]:checked').value;
 $('#dept').innerHTML='<option value="">Chọn khoa phòng</option>'+DEPTS.map(x=>`<option>${esc(x)}</option>`).join('');$('#spec').innerHTML='<option value="">Chọn chuyên khoa</option>'+SPECS.map(x=>`<option>${esc(x)}</option>`).join('');$('#anes').innerHTML='<option value="">Chưa rõ</option>'+ANES.map(x=>`<option>${esc(x)}</option>`).join('');
-$('#date').value=vn(now()).slice(0,10);['dept','by','tel'].forEach(k=>{const v=localStorage.getItem('bm_'+k);if(v)$('#'+k).value=v});
+$('#date').value=vn(now()).slice(0,10);$('#est').innerHTML='<option value="">Chưa rõ</option>'+EST.map(x=>`<option value="${x}">${estT(x)}</option>`).join('');['dept','by','tel'].forEach(k=>{const v=localStorage.getItem('bm_'+k);if(v)$('#'+k).value=v});
 /* Gửi / nhận với Google Apps Script: đường chính fetch, mạng chặn thì dùng đường dự phòng JSONP */
 function jsonp(q){return new Promise((ok,no)=>{const cb='__bm'+Math.random().toString(36).slice(2),s=document.createElement('script'),end=()=>{clearTimeout(t);window[cb]=()=>{};s.remove()},t=setTimeout(()=>{end();no(new Error('timeout'))},25000);
  window[cb]=j=>{end();ok(j)};s.onerror=()=>{end();no(new Error('net'))};s.src=SCRIPT_URL+'?'+Object.keys(q).map(k=>k+'='+encodeURIComponent(q[k])).join('&')+'&callback='+cb+'&_='+Date.now();document.head.appendChild(s)})}
@@ -70,11 +75,11 @@ function hint(){const m=lead(),k=kind(),e=$('#lead');e.textContent=m===null?'':m
 ['date','time'].forEach(i=>$('#'+i).addEventListener('input',hint));document.querySelectorAll('[name=kind]').forEach(r=>r.onchange=hint);setInterval(hint,3e4);
 $('#fm').addEventListener('input',e=>e.target.classList.remove('bad'));
 $('#fm').onsubmit=async e=>{e.preventDefault();const M=$('#msg'),v=k=>$('#'+k).value.trim();M.textContent='';
- const bad=['date','time','dept','pid',...(kind()==='ct'?['yob','sex']:[]),'spec','proc','surgeon','by'].filter(k=>!v(k));bad.forEach(k=>$('#'+k).classList.add('bad'));
+ const bad=['date','time','dept','pid',...(kind()==='ct'?['yob','sex']:[]),...(v411?['dx']:[]),'spec','proc','surgeon','by'].filter(k=>!v(k));bad.forEach(k=>$('#'+k).classList.add('bad'));
  if(bad.length){M.textContent='Còn thiếu: '+bad.map(k=>$(`label[for=${k}]`).textContent.toLowerCase().replace('pid','PID')).join(', ')+'.';$('#'+bad[0]).focus();return}
  if(v('yob')&&!(/^\d{4}$/.test(v('yob'))&&+v('yob')>=1900&&+v('yob')<=+vn(now()).slice(0,4))){M.textContent='Năm sinh chưa đúng, nhập đủ 4 số.';$('#yob').classList.add('bad');$('#yob').focus();return}
  if(lead()<0&&kind()==='ct'){M.textContent='Giờ mổ đã qua. Kiểm tra lại ngày và giờ.';$('#time').focus();return}
- rid=rid||newId();const rec={id:rid,kind:kind()};['date','time','dept','pid','yob','sex','spec','proc','surgeon','anes','by','tel','note'].forEach(k=>rec[k]=v(k));
+ rid=rid||newId();const rec={id:rid,kind:kind()};['date','time','dept','pid','yob','sex','spec','proc','surgeon','anes','by','tel','note',...(v411?['ptel','dx','est']:[])].forEach(k=>rec[k]=v(k));
  const b=$('#go');b.disabled=true;b.textContent='Đang gửi…';
  try{const j=await api({action:'book',rec});
   if(!j.ok){M.textContent=j.error==='unauthorized'?'Phòng mổ chưa mở nhận báo mổ trên hệ thống này. Vui lòng báo qua Zalo hoặc gọi phòng mổ.':(j.error||'Máy chủ chưa nhận phiếu')+'. Phiếu chưa được gửi.';return}
@@ -83,12 +88,12 @@ $('#fm').onsubmit=async e=>{e.preventDefault();const M=$('#msg'),v=k=>$('#'+k).v
   rid='';const zalo=`BÁO MỔ ${rec.kind==='cc'?'CẤP CỨU':'CHƯƠNG TRÌNH'}\nKhoa phòng: ${rec.dept}\nChuyên khoa: ${rec.spec}\nGiờ dự kiến: ${rec.time} ngày ${fmtD(rec.date)}\nBS PT: ${rec.surgeon}\nNgười báo: ${rec.by}${rec.tel?' ('+rec.tel+')':''}\nĐã gửi chi tiết trên web báo mổ.`;
   const D=$('#done');D.className='';D.innerHTML=`<h2>Phòng mổ đã nhận phiếu</h2><p style="margin:0 0 12px"><b>${esc(rec.proc)}</b><br>${esc(rec.time)} ngày ${fmtD(rec.date)}, PID ${esc(rec.pid)}</p>${j.late?'<div class="m warn">Phiếu ghi nhận là báo trễ hạn.</div>':''}${rec.kind==='cc'?'<div class="m err">Ca cấp cứu: gọi điện ngay cho phòng mổ, không chỉ chờ trên web.</div>':''}<div class="two"><button id="cz" type="button">Sao chép tin Zalo</button><button id="nw" type="button">Báo ca khác</button></div>`;
   $('#cz').onclick=async()=>{try{await navigator.clipboard.writeText(zalo);$('#cz').textContent='Đã sao chép'}catch(x){prompt('Sao chép tin này:',zalo)}};$('#nw').onclick=()=>{D.className='hide';$('#fs').className='';$('#pid').focus()};
-  $('#fs').className='hide';['pid','yob','sex','spec','proc','surgeon','note','time'].forEach(k=>$('#'+k).value='');$('#anes').value='';$('[name=kind][value=ct]').checked=true;hint();list();scrollTo(0,0)}
+  $('#fs').className='hide';['pid','yob','sex','spec','proc','surgeon','note','time','ptel','dx','est'].forEach(k=>$('#'+k).value='');$('#anes').value='';$('[name=kind][value=ct]').checked=true;hint();list();scrollTo(0,0)}
  catch(x){M.textContent='Không kết nối được máy chủ, phiếu CHƯA chắc đã gửi. Kiểm tra mạng rồi bấm gửi lại (không bị trùng phiếu). Ca gấp thì gọi phòng mổ.'}
  finally{b.disabled=false;b.textContent='Gửi báo mổ'}};
-const ST={done:'Đã mổ',postpone:'Hoãn',cancel:'Hủy',deleted:'Phòng mổ đã xóa phiếu'};
-function list(){const L=load();$('#mine').className=L.length?'':'hide';$('#list').innerHTML=L.map(x=>`<div class="it"><b>PID ${esc(x.pid)}</b><span>${esc(x.dept||'')} · ${esc(x.time)} ngày ${fmtD(x.date)}${x.kind==='cc'?' · Cấp cứu':''}</span><br><span class="st ${esc(x.st)}">${ST[x.st]||(x.room?'Chờ mổ':'Chờ xếp phòng')}${!x.st&&x.room?', đã xếp '+esc(x.room)+(x.pos?', ca thứ '+x.pos:''):''}${x.st==='postpone'&&x.newDate?' sang '+esc(x.newTime)+' ngày '+fmtD(x.newDate):''}</span>${x.reason?`<span> · ${esc(x.reason)}</span>`:''}</div>`).join('')}
+const ST={done:'Hoàn thành',postpone:'Hoãn',cancel:'Hủy',deleted:'Phòng mổ đã xóa phiếu'};
+function list(){const L=load();$('#mine').className=L.length?'':'hide';$('#list').innerHTML=L.map(x=>`<div class="it"><b>PID ${esc(x.pid)}</b><span>${esc(x.dept||'')} · ${esc(x.time)} ngày ${fmtD(x.date)}${x.kind==='cc'?' · Cấp cứu':''}</span><br><span class="st ${esc(x.st)}">${x.rec?'Hồi tỉnh':ST[x.st]||(x.room?'Chờ mổ':'Chờ xếp phòng')}${!x.st&&x.room?', đã xếp '+esc(x.room)+(x.pos?', ca thứ '+x.pos:''):''}${x.st==='postpone'&&x.newDate?' sang '+esc(x.newTime)+' ngày '+fmtD(x.newDate):''}</span>${x.reason?`<span> · ${esc(x.reason)}</span>`:''}</div>`).join('')}
 async function refresh(){const L=load();if(!L.length||document.hidden)return;try{const j=await api({action:'bookstatus',ids:L.map(x=>x.id).join(',')});if(!j.ok)return;const m={};j.items.forEach(x=>m[x.id]=x);store(load().map(x=>m[x.id]?{...x,...m[x.id]}:x));list()}catch(e){}}
 list();refresh();setInterval(refresh,6e4);document.addEventListener('visibilitychange',refresh);
-api({action:'bookinfo'}).then(j=>{if(j.ok)$('#sl').innerHTML=(j.surgeons||[]).map(n=>`<option value="${esc(n)}">`).join('');hint()}).catch(()=>{});
+api({action:'bookinfo'}).then(j=>{v411=+j.v>=411;if(v411)document.querySelectorAll('.x411').forEach(x=>x.classList.remove('hide'));if(j.ok)$('#sl').innerHTML=(j.surgeons||[]).map(n=>`<option value="${esc(n)}">`).join('');hint()}).catch(()=>{});
 </script></body></html>
